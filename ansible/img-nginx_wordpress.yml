@@ -1,0 +1,36 @@
+---
+- name: Subir imágenes de Nginx y WordPress a ACR
+  hosts: localhost
+  become: true
+  vars_files:
+    - vars/secrets.yml
+
+  tasks:
+
+    - name: Login en ACR
+      containers.podman.podman_login:
+        registry: "{{ acr_server }}"
+        username: "{{ acr_user }}"
+        password: "{{ acr_pass }}"
+
+    - name: Pull, Tag y Push de Nginx a ACR
+      containers.podman.podman_image:
+        name: docker.io/library/nginx:latest
+        tag: "{{ acr_server }}/img-nginx:CP2"
+        push: true
+        state: present
+
+    - name: Pull, Tag y Push de WordPress a ACR
+      containers.podman.podman_image:
+        name: docker.io/library/wordpress:latest
+        tag: "{{ acr_server }}/img-wordpress:CP2"
+        push: true
+        state: present
+
+    - name: Pull, Tag y Push de MySQL a ACR
+      containers.podman.podman_image:
+        name: docker.io/library/mysql:8.0
+        tag: "{{ acr_server }}/img-mysql:CP2"
+        push: true
+        state: present
+        

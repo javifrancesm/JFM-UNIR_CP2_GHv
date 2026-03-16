@@ -1,0 +1,184 @@
+---
+- name: Desplegar WordPress y MySQL en AKS usando ACR
+  hosts: local
+  gather_facts: false
+  vars_files:
+    - vars/secrets.yml
+    - vars/vars.yml
+
+  tasks:
+    - name: Crear namespace
+      community.kubernetes.k8s:
+        api_version: v1
+        kind: Namespace
+        name: "{{ wordpress_namespace }}"
+        state: present
+
+    - name: Crear PersistentVolumeClaim para MySQL
+      community.kubernetes.k8s:
+        state: present
+        definition:
+          apiVersion: v1
+          kind: PersistentVolumeClaim
+          metadata:
+            name: "{{ mysql_pvc }}"
+            namespace: "{{ wordpress_namespace }}"
+          spec:
+            accessModes:
+              - ReadWriteOnce
+            resources:
+              requests:
+                storage: 5Gi
+
+    - name: Crear PersistentVolumeClaim para WordPress
+      community.kubernetes.k8s:
+        state: present
+        definition:
+          apiVersion: v1
+          kind: PersistentVolumeClaim
+          metadata:
+            name: "{{ wordpress_pvc }}"
+            namespace: "{{ wordpress_namespace }}"
+          spec:
+            accessModes:
+              - ReadWriteOnce
+            resources:
+              requests:
+                storage: "{{ wordpress_storage }}"
+
+    - name: Crear Secreto para ACR en Kubernetes
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          apiVersion: v1
+          kind: Secret
+          metadata:
+            name: acr-secret
+            namespace: "{{ wordpress_namespace }}"
+          type: kubernetes.io/dockerconfigjson
+          stringData:
+            .dockerconfigjson: "{{ { 'auths': { acr_server: { 'username': acr_user, 'password': acr_pass, 'email': 'none', 'auth': (acr_user + ':' + acr_pass) | b64encode } } } | to_json }}"
+
+    - name: Desplegar MySQL desde ACR
+      community.kubernetes.k8s:
+        state: present
+        definition:
+          apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: mysql-db
+            namespace: "{{ wordpress_namespace }}"
+          spec:
+            selector:
+              matchLabels:
+                app: mysql
+            template:
+              metadata:
+                labels:
+                  app: mysql
+              spec:
+                imagePullSecrets:
+                  - name: acr-secret
+                containers:
+                  - name: mysql
+                    image: "{{ acr_server }}/img-mysql:CP2"
+                    env:
+                      - name: MYSQL_ROOT_PASSWORD
+                        value: "{{ mysql_password }}"
+                      - name: MYSQL_DATABASE
+                        value: "wordpress"
+                    ports:
+                      - containerPort: 3306
+                    volumeMounts:
+                      - name: mysql-storage
+                        mountPath: /var/lib/mysql
+                volumes:
+                  - name: mysql-storage
+                    persistentVolumeClaim:
+                      claimName: "{{ mysql_pvc }}"
+
+    - name: Crear Service para MySQL
+      community.kubernetes.k8s:
+        state: present
+        definition:
+          apiVersion: v1
+          kind: Service
+          metadata:
+            name: mysql-service
+            namespace: "{{ wordpress_namespace }}"
+          spec:
+            selector:
+              app: mysql
+            ports:
+              - port: 3306
+
+    - name: Desplegar WordPress desde ACR
+      community.kubernetes.k8s:
+        state: present
+        definition:
+          apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: "{{ wordpress_deployment }}"
+            namespace: "{{ wordpress_namespace }}"
+          spec:
+            replicas: 1
+            selector:
+              matchLabels:
+                app: wordpress
+            template:
+              metadata:
+                labels:
+                  app: wordpress
+              spec:
+                imagePullSecrets:
+                  - name: acr-secret
+                containers:
+                  - name: wordpress
+                    image: "{{ acr_server }}/img-wordpress:CP2"
+                    env:
+                      - name: WORDPRESS_DB_HOST
+                        value: "{{ mysql_db_host }}"
+                      - name: WORDPRESS_DB_USER
+                        value: "{{ mysql_db_user }}"
+                      - name: WORDPRESS_DB_PASSWORD
+                        value: "{{ mysql_password }}"
+                      - name: WORDPRESS_DB_NAME
+                        value: "{{ mysql_db_name }}"
+                    ports:
+                      - containerPort: 80
+                    volumeMounts:
+                      - name: wp-storage
+                        mountPath: /var/www/html
+                volumes:
+                  - name: wp-storage
+                    persistentVolumeClaim:
+                      claimName: "{{ wordpress_pvc }}"
+
+    - name: Crear Service LoadBalancer para acceso público
+      community.kubernetes.k8s:
+        state: present
+        definition:
+          apiVersion: v1
+          kind: Service
+          metadata:
+            name: "{{ wordpress_service }}"
+            namespace: "{{ wordpress_namespace }}"
+          spec:
+            selector:
+              app: wordpress
+            type: LoadBalancer
+            ports:
+              - port: 80
+                targetPort: 80
+
+    - name: Obtener IP pública del servicio
+      shell: kubectl get svc {{ wordpress_service }} -n {{ wordpress_namespace }} -o jsonpath='{.status.loadBalancer.ingress[0].ip}'
+      register: public_ip
+      retries: 15
+      delay: 15
+      until: public_ip.stdout != ""
+
+    - name: Mostrar IP pública de WordPress
+      debug:
+        msg: "WordPress disponible en http://{{ public_ip.stdout }}"

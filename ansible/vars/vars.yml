@@ -1,0 +1,29 @@
+# Namespace de Kubernetes donde se desplegará WordPress y MySQL
+wordpress_namespace: wordpress
+
+# Nombre del PersistentVolumeClaim que usará WordPress
+wordpress_pvc: wp-pvc
+
+# Tamaño del almacenamiento persistente para WordPress
+wordpress_storage: 5Gi
+
+# Nombre del Deployment de WordPress en Kubernetes
+wordpress_deployment: wordpress
+
+# Nombre del Service tipo LoadBalancer para exponer WordPress públicamente
+wordpress_service: wordpress-lb
+
+# Nombre del Deployment de la base de datos
+mysql_deployment: mysql-db
+
+# Nombre del Service interno para que WordPress conecte a la DB
+mysql_db_host: mysql-service
+
+# Nombre del PersistentVolumeClaim para los datos de MySQL
+mysql_pvc: mysql-pvc
+
+# Tamaño del almacenamiento para la base de datos
+mysql_storage: 5Gi
+
+# Nombre de la base de datos que se creará al iniciar
+mysql_db_name: wordpress

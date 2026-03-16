@@ -1,0 +1,32 @@
+---
+- name: Instalar Podman y Lanzar contenedor Nginx desde ACR en VM Ubuntu
+  hosts: az-ubuntu-vm
+  become: true
+  vars_files:
+    - vars/secrets.yml
+
+  tasks:
+
+    - name: Instalar paquetes necesarios
+      apt:
+        name:
+          - podman
+          - python3-apt
+        state: present
+        update_cache: yes
+
+    - name: Login en ACR
+      containers.podman.podman_login:
+        registry: "{{ acr_server }}"
+        username: "{{ acr_user }}"
+        password: "{{ acr_pass }}"
+
+    - name: Lanzar contenedor Nginx desde ACR
+      containers.podman.podman_container:
+        name: nginx-container
+        image: "{{ acr_server }}/img-nginx:CP2"
+        state: started
+        restart_policy: always
+        ports:
+          - "80:80"
+          

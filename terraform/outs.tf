@@ -1,0 +1,9 @@
+acr_login_server = "***.azurecr.io"
+acr_password = <sensitive>
+acr_username = <sensitive>
+aks_api_server = <sensitive>
+aks_name = "aks-cp2"
+aks_principal_id = "***"
+aks_resource_group = "rg-jfm-unir-cp2"
+ssh_private_key_pem = <sensitive>
+vm_public_ip = <sensitive>
